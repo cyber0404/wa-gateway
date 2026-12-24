@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import path from 'path';
 import fs from 'fs';
+import crypto from 'crypto';
 
 const rootDir = process.cwd();
 
@@ -14,17 +15,17 @@ export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
   appName: process.env.APP_NAME || 'WA Gateway',
   appUrl: (process.env.APP_URL || 'http://localhost:3200').replace(/\/+$/, ''),
-  sessionSecret: process.env.SESSION_SECRET || 'change-me-secret',
+  sessionSecret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   dbPath: resolvePath(process.env.DB_PATH, './data/app.sqlite'),
   sessionsDir: resolvePath(process.env.SESSIONS_DIR, './data/sessions'),
   uploadsDir: resolvePath(process.env.UPLOADS_DIR, './data/uploads'),
   adminEmail: process.env.ADMIN_EMAIL || 'admin@admin.com',
-  adminPassword: process.env.ADMIN_PASSWORD || 'admin123',
+  adminPassword: process.env.ADMIN_PASSWORD || '',
 };
 
-if (config.sessionSecret === 'change-me-secret' || config.adminPassword === 'admin123') {
-  console.warn('[WA Gateway] PERINGATAN: SESSION_SECRET/ADMIN_PASSWORD masih bawaan. '
-    + 'Buat .env yang aman, atau instal dengan quick-install.sh.');
+if (!process.env.SESSION_SECRET) {
+  console.warn('[WA Gateway] SESSION_SECRET belum diatur, memakai secret acak sementara. '
+    + 'Login akan ter-reset setiap restart. Atur di .env atau instal dengan quick-install.sh.');
 }
 
 // Ensure data directories exist

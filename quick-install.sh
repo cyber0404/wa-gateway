@@ -175,15 +175,31 @@ chmod 600 "$ENV_FILE" 2>/dev/null || true
 log "Memasang dependensi (npm ci)..."
 cd "$INSTALL_DIR"
 export npm_config_audit=false npm_config_fund=false
-if [ -f package-lock.json ]; then
-  if ! npm ci --omit=dev --loglevel=error; then
-    log "npm ci gagal, mencoba cara kedua (build better-sqlite3 dari source)..."
-    npm install --omit=dev --loglevel=error
-    npm rebuild better-sqlite3 --build-from-source
+NPM_LOG="$(mktemp)"
+trap 'rm -f "$NPM_LOG"' EXIT
+npm_ok() {
+  # Unduhan binary better-sqlite3 kadang gagal sesaat, jadi dicoba ulang
+  # sekali sebelum jatuh ke build dari source.
+  if [ -f package-lock.json ]; then
+    npm ci --omit=dev --loglevel=error >"$NPM_LOG" 2>&1 && return 0
+    log "npm ci gagal, mencoba sekali lagi..."
+    npm ci --omit=dev --loglevel=error >"$NPM_LOG" 2>&1 && return 0
+  else
+    npm install --omit=dev --loglevel=error >"$NPM_LOG" 2>&1 && return 0
   fi
+  log "Masih gagal, mencoba build better-sqlite3 dari source..."
+  npm install --omit=dev --loglevel=error >"$NPM_LOG" 2>&1 \
+    && npm rebuild better-sqlite3 --build-from-source >>"$NPM_LOG" 2>&1
+}
+if npm_ok; then
+  grep -E '^added ' "$NPM_LOG" || true
 else
-  npm install --omit=dev --loglevel=error
+  printf '\nLog npm terakhir:\n' >&2
+  grep -v 'fchown' "$NPM_LOG" | tail -n 40 >&2 || true
+  die "Memasang dependensi gagal. Periksa koneksi internet STB, lalu jalankan lagi: sudo bash quick-install.sh"
 fi
+trap - EXIT
+rm -f "$NPM_LOG"
 
 if [ "$(id -u)" -eq 0 ] && id wa-gateway >/dev/null 2>&1; then
   chown -R wa-gateway:wa-gateway "$INSTALL_DIR"

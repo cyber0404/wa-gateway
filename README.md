@@ -78,7 +78,7 @@ Cara manual di bawah ini hanya bila ingin mengatur sendiri.
 
 ## Persyaratan Sistem (Linux)
 - OS: **Ubuntu 20.04 / 22.04 / 24.04** atau **Debian 11 / 12**
-- **Node.js v20 LTS** atau **v22 LTS**
+- **Node.js v22 LTS** (minimal v20)
 - Paket build native untuk `better-sqlite3`: `build-essential`, `python3`, `sqlite3`
 
 ---
@@ -90,8 +90,8 @@ Cara manual di bawah ini hanya bila ingin mengatur sendiri.
 sudo apt update
 sudo apt install -y curl git build-essential python3 sqlite3
 
-# Install Node.js 20 LTS (jika belum terpasang)
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+# Install Node.js 22 LTS (jika belum terpasang)
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt install -y nodejs
 ```
 

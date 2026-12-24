@@ -249,12 +249,19 @@ export function initDatabase() {
   // Seed default admin if no admin exists
   const adminExists = db.prepare("SELECT id FROM users WHERE role = 'admin' LIMIT 1").get();
   if (!adminExists) {
-    const hash = bcrypt.hashSync(config.adminPassword, 10);
+    const initialPassword = config.adminPassword
+      || crypto.randomBytes(9).toString('base64url');
+    const hash = bcrypt.hashSync(initialPassword, 10);
     const apiKey = crypto.randomBytes(24).toString('hex');
     db.prepare(`
       INSERT INTO users (name, email, password_hash, api_key, role, max_devices, is_active)
       VALUES (?, ?, ?, ?, 'admin', 100, 1)
     `).run('Administrator', config.adminEmail.toLowerCase(), hash, apiKey);
+    if (!config.adminPassword) {
+      console.log('[WA Gateway] Akun admin dibuat: ' + config.adminEmail.toLowerCase());
+      console.log('[WA Gateway] Password admin awal: ' + initialPassword);
+      console.log('[WA Gateway] Simpan password itu, lalu ubah lewat menu Profil & API Key.');
+    }
   }
 }
 
