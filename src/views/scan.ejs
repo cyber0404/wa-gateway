@@ -1,0 +1,143 @@
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card card-primary">
+      <div class="card-header">
+        <h3 class="card-title">
+          <%= mode === 'pairing' ? 'Hubungkan dengan Pairing Code' : 'Scan QR Code WhatsApp' %>
+          &mdash; <code><%= device.phone %></code>
+        </h3>
+      </div>
+      <div class="card-body text-center">
+        <p class="mb-3">
+          Status saat ini:
+          <span id="waStatusBadge" class="badge badge-<%= (initialState && initialState.status === 'Connected') ? 'success' : 'warning' %>"><%= (initialState && initialState.status) ? initialState.status : device.status %></span>
+        </p>
+
+        <div id="waContentArea" class="qr-box my-4">
+          <% if (initialState && initialState.status === 'Connected') { %>
+            <div class="text-success"><i class="fas fa-check-circle fa-4x mb-2"></i><h5>WhatsApp Terhubung!</h5></div>
+          <% } else if (mode === 'qr' && initialState && initialState.qrDataUrl) { %>
+            <img src="<%= initialState.qrDataUrl %>" alt="QR Code" style="max-width:280px" />
+            <p class="text-muted mt-2">Buka WhatsApp &gt; Perangkat Tertaut &gt; Tautkan Perangkat</p>
+          <% } else if (mode === 'pairing' && initialState && initialState.pairingCode) { %>
+            <div class="p-3 bg-light rounded border"><span class="code-badge font-weight-bold text-primary"><%= initialState.pairingCode %></span></div>
+            <p class="text-muted mt-2">Masukkan kode di WhatsApp &gt; Perangkat Tertaut &gt; Tautkan dengan nomor telepon</p>
+          <% } else { %>
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="text-muted mt-2">Menghubungkan ke server WhatsApp...</p>
+          <% } %>
+        </div>
+
+        <div id="waErrorBox" class="alert alert-danger d-none"></div>
+
+        <div class="mt-3">
+          <a href="/devices" class="btn btn-secondary"><i class="fas fa-arrow-left mr-1"></i> Kembali ke Devices</a>
+          <button type="button" id="btnResetQr" class="btn btn-warning"><i class="fas fa-sync-alt mr-1"></i> Reset Sesi &amp; Buat QR Baru</button>
+          <% if (mode === 'qr') { %>
+            <a href="/devices/<%= device.phone %>/scan?mode=pairing" class="btn btn-outline-info">Gunakan Pairing Code</a>
+          <% } else { %>
+            <a href="/devices/<%= device.phone %>/scan?mode=qr" class="btn btn-outline-success">Gunakan QR Code</a>
+          <% } %>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    const phone = "<%= device.phone %>";
+    const mode = "<%= mode %>";
+    const statusBadge = document.getElementById('waStatusBadge');
+    const contentArea = document.getElementById('waContentArea');
+    const errorBox = document.getElementById('waErrorBox');
+    let lastQr = '';
+    let lastPair = '';
+    let isConnected = statusBadge && statusBadge.textContent.trim() === 'Connected';
+
+    function setBadge(st) {
+      statusBadge.textContent = st;
+      statusBadge.className = 'badge badge-' + (st === 'Connected' ? 'success' : (st === 'Connecting' ? 'warning' : 'danger'));
+      if (st === 'Connected') {
+        isConnected = true;
+        errorBox.classList.add('d-none');
+        contentArea.innerHTML = '<div class="text-success"><i class="fas fa-check-circle fa-4x mb-2"></i><h5>WhatsApp Terhubung!</h5></div>';
+      }
+    }
+
+    function showQr(qrDataUrl) {
+      if (!qrDataUrl || qrDataUrl === lastQr || isConnected) return;
+      lastQr = qrDataUrl;
+      errorBox.classList.add('d-none');
+      contentArea.innerHTML = '<img src="' + qrDataUrl + '" alt="QR Code" style="max-width:280px" /><p class="text-muted mt-2">Buka WhatsApp &gt; Perangkat Tertaut &gt; Tautkan Perangkat</p>';
+    }
+
+    function showPairing(code) {
+      if (!code || code === lastPair || isConnected) return;
+      lastPair = code;
+      errorBox.classList.add('d-none');
+      contentArea.innerHTML = '<div class="p-3 bg-light rounded border"><span class="code-badge font-weight-bold text-primary">' + code + '</span></div><p class="text-muted mt-2">Masukkan kode di WhatsApp &gt; Perangkat Tertaut &gt; Tautkan dengan nomor telepon</p>';
+    }
+
+    function showErr(msg) {
+      if (!msg || isConnected) return;
+      errorBox.textContent = msg;
+      errorBox.classList.remove('d-none');
+      contentArea.innerHTML = '<p class="text-danger mb-2"><i class="fas fa-exclamation-triangle mr-1"></i> ' + msg + '</p><button type="button" class="btn btn-primary btn-sm" onclick="window._waResetQr()"><i class="fas fa-qrcode mr-1"></i> Buat QR Baru Sekarang</button>';
+    }
+
+    async function doResetQr() {
+      isConnected = false;
+      lastQr = '';
+      lastPair = '';
+      errorBox.classList.add('d-none');
+      setBadge('Connecting');
+      contentArea.innerHTML = '<div class="spinner-border text-primary" role="status"></div><p class="text-muted mt-2">Membersihkan sesi lama &amp; membuat QR baru...</p>';
+      try {
+        await fetch('/devices/' + encodeURIComponent(phone) + '/connect', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: mode, forceFresh: true })
+        });
+        setTimeout(pollQr, 1200);
+      } catch (e) {
+        showErr('Gagal menghubungi server: ' + e.message);
+      }
+    }
+    window._waResetQr = doResetQr;
+
+    const btnReset = document.getElementById('btnResetQr');
+    if (btnReset) btnReset.addEventListener('click', doResetQr);
+
+    async function pollQr() {
+      if (isConnected) return;
+      try {
+        const res = await fetch('/devices/' + encodeURIComponent(phone) + '/qr-status?t=' + Date.now(), { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (!d.ok) return;
+        if (d.status) setBadge(d.status);
+        if (d.status === 'Connected') return;
+        if (mode === 'pairing' && d.pairingCode) showPairing(d.pairingCode);
+        else if (d.qrDataUrl) showQr(d.qrDataUrl);
+        else if (d.error) showErr(d.error);
+      } catch (_) {}
+    }
+    pollQr();
+    setInterval(pollQr, 2000);
+
+    window.addEventListener('load', function() {
+      if (typeof io === 'function') {
+        const socket = io();
+        socket.on('connect', function() {
+          socket.emit('device:join', { phone: phone, mode: mode });
+        });
+        socket.on('wa:qr', function(d) { if (d.phone === phone) showQr(d.qrDataUrl); });
+        socket.on('wa:pairing', function(d) { if (d.phone === phone) showPairing(d.code); });
+        socket.on('wa:status', function(d) { if (d.phone === phone) setBadge(d.status); });
+        socket.on('wa:error', function(d) { if (d.phone === phone) showErr(d.message); });
+      }
+    });
+  })();
+</script>
